@@ -1,0 +1,15 @@
+# Variáveis de ambiente — nunca commitar senhas
+.env
+**/.env
+
+# Backups — arquivos grandes, não versionar
+docker/*/backups/*.bak
+docker/*/backups/*.bak.gz
+*.bak
+
+# Logs de containers
+*.log
+
+# Artefatos de sistema
+.DS_Store
+Thumbs.db
