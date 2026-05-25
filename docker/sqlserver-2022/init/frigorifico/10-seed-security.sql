@@ -70,7 +70,9 @@ BEGIN
     CREATE SECURITY POLICY Vendas.rls_policy_pedido
     ADD FILTER PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido,
     ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido AFTER INSERT,
-    ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido AFTER UPDATE
+    ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido AFTER UPDATE,
+    ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido BEFORE UPDATE,
+    ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido BEFORE DELETE
     WITH (STATE = ON);
 END
 GO
