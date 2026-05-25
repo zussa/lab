@@ -18,6 +18,7 @@ GO
 
 USE FrigorificoABC;
 GO
+SET NOCOUNT ON;
 
 -- ── Database Users ────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = 'consultor_readonly')
@@ -45,10 +46,10 @@ GRANT SELECT, INSERT, UPDATE ON Vendas.Expedicao  TO operador_expedicao;
 GRANT SELECT ON Vendas.NotaFiscal                 TO operador_expedicao;
 GRANT SELECT ON Estoque.MovimentacaoEstoque        TO operador_expedicao;
 
-GRANT SELECT, INSERT ON SCHEMA::Vendas TO vendedor01;
-GRANT SELECT, INSERT ON SCHEMA::Vendas TO vendedor02;
-DENY DELETE ON SCHEMA::Vendas TO vendedor01;
-DENY DELETE ON SCHEMA::Vendas TO vendedor02;
+GRANT SELECT, INSERT ON Vendas.Pedido TO vendedor01;
+GRANT SELECT, INSERT ON Vendas.Pedido TO vendedor02;
+DENY DELETE ON Vendas.Pedido TO vendedor01;
+DENY DELETE ON Vendas.Pedido TO vendedor02;
 GO
 
 -- ── Row-Level Security em Vendas.Pedido ───────────────────────────────────────
@@ -67,7 +68,9 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.security_policies WHERE name = 'rls_policy_pedido')
 BEGIN
     CREATE SECURITY POLICY Vendas.rls_policy_pedido
-    ADD FILTER PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido
+    ADD FILTER PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido,
+    ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido AFTER INSERT,
+    ADD BLOCK  PREDICATE Vendas.fn_rls_pedido_filter(vendedor_login) ON Vendas.Pedido AFTER UPDATE
     WITH (STATE = ON);
 END
 GO
@@ -93,23 +96,35 @@ ALTER TABLE Vendas.Cliente
     ALTER COLUMN cnpj ADD MASKED WITH (FUNCTION = 'partial(2,"XXXXXXXXXX",2)');
 GO
 
-GRANT UNMASK TO analista_qualidade;
+GRANT UNMASK ON Vendas.Expedicao(motorista_cpf) TO analista_qualidade;
+GRANT UNMASK ON Vendas.Cliente(cnpj) TO analista_qualidade;
 GO
 
 -- ── TDE — Transparent Data Encryption ────────────────────────────────────────
 USE master;
 GO
+SET NOCOUNT ON;
 IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##')
     CREATE MASTER KEY ENCRYPTION BY PASSWORD = 'MasterKey@FrigorificoABC!2024';
 
 IF NOT EXISTS (SELECT 1 FROM sys.certificates WHERE name = 'cert_FrigorificoABC')
+BEGIN
     CREATE CERTIFICATE cert_FrigorificoABC
     WITH SUBJECT = 'TDE Certificate FrigorificoABC',
     EXPIRY_DATE = '2030-01-01';
+
+    BACKUP CERTIFICATE cert_FrigorificoABC
+    TO FILE = '/var/opt/mssql/cert_FrigorificoABC.cer'
+    WITH PRIVATE KEY (
+        FILE       = '/var/opt/mssql/cert_FrigorificoABC.pvk',
+        ENCRYPTION BY PASSWORD = 'BackupCertKey@FrigorificoABC!2024'
+    );
+END
 GO
 
 USE FrigorificoABC;
 GO
+SET NOCOUNT ON;
 IF NOT EXISTS (SELECT 1 FROM sys.dm_database_encryption_keys WHERE database_id = DB_ID('FrigorificoABC'))
 BEGIN
     CREATE DATABASE ENCRYPTION KEY
@@ -126,6 +141,7 @@ GO
 -- ── SQL Server Audit em Qualidade.InspecaoSIF ─────────────────────────────────
 USE master;
 GO
+SET NOCOUNT ON;
 
 IF NOT EXISTS (SELECT 1 FROM sys.server_audits WHERE name = 'audit_sif_inspecao')
 BEGIN
@@ -140,6 +156,7 @@ GO
 
 USE FrigorificoABC;
 GO
+SET NOCOUNT ON;
 IF NOT EXISTS (SELECT 1 FROM sys.database_audit_specifications WHERE name = 'audspec_sif_inspecao')
 BEGIN
     CREATE DATABASE AUDIT SPECIFICATION audspec_sif_inspecao
