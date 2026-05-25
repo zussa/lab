@@ -50,25 +50,7 @@ create_ticket() {
 
   # Create ticket + inline article in a single request
   local payload
-  payload=$(cat <<JSON
-{
-  "title": ${title@Q},
-  "group": "Users",
-  "priority_id": ${priority_id},
-  "state": "new",
-  "customer": "${CUSTOMER_EMAIL}",
-  "article": {
-    "subject": ${title@Q},
-    "body": ${body@Q},
-    "type": "note",
-    "internal": false,
-    "sender": "Customer"
-  }
-}
-JSON
-)
-
-  # bash @Q quoting may not be universally available; use jq if present
+  # Build payload: jq first (portable), @Q fallback requires bash 4.4+
   if command -v jq &>/dev/null; then
     payload=$(jq -n \
       --arg title   "${title}" \
@@ -89,6 +71,25 @@ JSON
           sender: "Customer"
         }
       }')
+  else
+    # Requires bash 4.4+ for the @Q quoting operator
+    payload=$(cat <<JSON
+{
+  "title": ${title@Q},
+  "group": "Users",
+  "priority_id": ${priority_id},
+  "state": "new",
+  "customer": "${CUSTOMER_EMAIL}",
+  "article": {
+    "subject": ${title@Q},
+    "body": ${body@Q},
+    "type": "note",
+    "internal": false,
+    "sender": "Customer"
+  }
+}
+JSON
+)
   fi
 
   local response

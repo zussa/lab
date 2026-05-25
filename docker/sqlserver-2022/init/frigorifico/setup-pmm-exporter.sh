@@ -48,12 +48,17 @@ if [ -z "${SA_PASSWORD}" ]; then
     END
 SQL
 else
+  if ! command -v sqlcmd &>/dev/null; then
+    echo "    ERROR: sqlcmd not found in PATH. Install mssql-tools or run from inside the container."
+    exit 1
+  fi
   echo "    SA_PASSWORD is set — connecting via sqlcmd..."
   sqlcmd \
     -S "${K8S_NODE_IP},${K8S_NODEPORT}" \
     -U sa \
     -P "${SA_PASSWORD}" \
-    -Q "
+    -No \
+    2>&1 <<SQL
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'pmm_monitor')
 BEGIN
     CREATE LOGIN pmm_monitor WITH PASSWORD = '${PMM_MONITOR_PASSWORD}';
@@ -63,9 +68,10 @@ BEGIN
 END
 ELSE
 BEGIN
-    PRINT 'pmm_monitor login already exists — skipping.';
+    PRINT 'pmm_monitor login already exists -- skipping.';
 END
-" 2>&1
+GO
+SQL
   echo "    Done."
 fi
 
