@@ -26,12 +26,13 @@ CREATE TABLE Vendas.Pedido (
     cliente_id           INT           NOT NULL,
     dt_pedido            DATETIME2(0)  NOT NULL,
     dt_entrega_prevista  DATE          NOT NULL,
-    status               TINYINT       NOT NULL DEFAULT 1,
+    status               TINYINT       NOT NULL DEFAULT 1,  -- 1=aberto, 2=confirmado, 3=entregue, 4=cancelado
     valor_total          DECIMAL(14,2) NOT NULL DEFAULT 0,
     vendedor_login       VARCHAR(50)   NOT NULL,
     cond_pagamento       VARCHAR(20)   NOT NULL,  -- 'à vista', '30 dias', '60 dias'
     CONSTRAINT PK_Pedido PRIMARY KEY CLUSTERED (id),
-    CONSTRAINT FK_Pedido_Cliente FOREIGN KEY (cliente_id) REFERENCES Vendas.Cliente(id)
+    CONSTRAINT FK_Pedido_Cliente FOREIGN KEY (cliente_id) REFERENCES Vendas.Cliente(id),
+    CONSTRAINT CK_Pedido_status CHECK (status IN (1,2,3,4))
     -- PLANTADO: sem índice em cliente_id e dt_pedido → RLS + tuning scenario
 );
 GO
@@ -50,7 +51,8 @@ CREATE TABLE Vendas.ItemPedido (
     CONSTRAINT FK_ItemPedido_Produto FOREIGN KEY (produto_id) REFERENCES Estoque.ProdutoEstoque(id)
 );
 GO
-CREATE INDEX IX_ItemPedido_Pedido ON Vendas.ItemPedido (pedido_id);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Vendas.ItemPedido') AND name = 'IX_ItemPedido_Pedido')
+    CREATE INDEX IX_ItemPedido_Pedido ON Vendas.ItemPedido (pedido_id);
 GO
 
 IF OBJECT_ID('Vendas.NotaFiscal') IS NULL

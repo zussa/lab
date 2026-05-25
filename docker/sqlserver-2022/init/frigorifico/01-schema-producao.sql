@@ -43,8 +43,12 @@ CREATE TABLE Producao.OrdemAbate (
     CONSTRAINT FK_OrdemAbate_Turno  FOREIGN KEY (turno_id)  REFERENCES Producao.TurnoProducao(id)
 );
 GO
--- Índice para queries por data (PLANTADO COMO PROBLEMA: fill factor 100 → fragmentação)
-CREATE INDEX IX_OrdemAbate_Data ON Producao.OrdemAbate (data_abate) WITH (FILLFACTOR = 100);
+-- PLANTADO: FILLFACTOR=100 (padrão do SQL Server, mas problemático em tabela write-heavy)
+-- Em tabelas com muitos INSERTs intercalados, fill factor 100 não deixa espaço nas páginas
+-- → page splits frequentes → fragmentação severa → impacto em I/O
+-- Cenário de tuning: reconstruir índice com FILLFACTOR=80 e medir a diferença
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Producao.OrdemAbate') AND name = 'IX_OrdemAbate_Data')
+    CREATE INDEX IX_OrdemAbate_Data ON Producao.OrdemAbate (data_abate) WITH (FILLFACTOR = 100);
 GO
 
 IF OBJECT_ID('Producao.LoteAnimal') IS NULL
@@ -74,7 +78,10 @@ CREATE TABLE Producao.AnimalAbatido (
     cod_carcaca     CHAR(10)      NOT NULL,
     dt_abate        DATE          NOT NULL,
     turno_id        INT           NOT NULL,
-    CONSTRAINT PK_AnimalAbatido PRIMARY KEY CLUSTERED (id)
+    CONSTRAINT PK_AnimalAbatido PRIMARY KEY CLUSTERED (id),
+    CONSTRAINT FK_AnimalAbatido_Turno FOREIGN KEY (turno_id) REFERENCES Producao.TurnoProducao(id),
+    CONSTRAINT CK_AnimalAbatido_peso_entrada CHECK (peso_entrada_kg > 0),
+    CONSTRAINT CK_AnimalAbatido_peso_carcaca CHECK (peso_carcaca_kg > 0)
     -- PLANTADO: sem índice em dt_abate e status_sif → scan em 15M linhas
     -- PLANTADO: sem FK para LoteAnimal → orphan data scenario
 );
@@ -90,7 +97,9 @@ CREATE TABLE Producao.Rendimento (
     pct_rendimento  AS (CAST(peso_liquido_kg / peso_bruto_kg * 100 AS DECIMAL(5,2))),
     dt_registro     DATETIME2(0)  NOT NULL DEFAULT SYSDATETIME(),
     CONSTRAINT PK_Rendimento PRIMARY KEY CLUSTERED (id),
-    CONSTRAINT FK_Rendimento_Ordem FOREIGN KEY (ordem_id) REFERENCES Producao.OrdemAbate(id)
+    CONSTRAINT FK_Rendimento_Ordem FOREIGN KEY (ordem_id) REFERENCES Producao.OrdemAbate(id),
+    CONSTRAINT CK_Rendimento_peso_bruto   CHECK (peso_bruto_kg > 0),
+    CONSTRAINT CK_Rendimento_peso_liquido CHECK (peso_liquido_kg > 0)
 );
 GO
 PRINT 'Schema Producao OK';
