@@ -79,6 +79,7 @@ echo "============================================================"
     -U sa \
     -P "${SA_PASSWORD}" \
     -No \
+    -b \
     -Q "
 USE FrigorificoABC;
 SET NOCOUNT OFF;

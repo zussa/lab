@@ -31,7 +31,9 @@ INSERT INTO Producao.TurnoProducao (data_turno, turno, supervisor, capacidade)
 SELECT d.dt, s.turno, s.nome, 300
 FROM Datas d
 CROSS JOIN @supervisores s
-WHERE d.dt <= '2026-12-31';
+WHERE d.dt <= '2026-12-31'
+  AND NOT EXISTS (SELECT 1 FROM Producao.TurnoProducao t2
+                  WHERE t2.data_turno = d.dt AND t2.turno = s.turno);
 
 PRINT CAST(@@ROWCOUNT AS VARCHAR) + ' turnos inseridos.';
 GO
@@ -51,7 +53,9 @@ SELECT
 FROM Producao.TurnoProducao tp
 CROSS JOIN Producao.LinhaProducao lp
 WHERE YEAR(tp.data_turno) IN (2025, 2026)
-  AND lp.tipo = 'bovino';
+  AND lp.tipo = 'bovino'
+  AND NOT EXISTS (SELECT 1 FROM Producao.OrdemAbate oa2
+                  WHERE oa2.turno_id = tp.id AND oa2.linha_id = lp.id);
 
 PRINT CAST(@@ROWCOUNT AS VARCHAR) + ' ordens de abate inseridas.';
 GO
@@ -80,7 +84,8 @@ PRINT '--- Gerando LoteAnimal 2025-2026 ---';
 )
 INSERT INTO Producao.LoteAnimal (ordem_id, num_lote, origem_estado, gta_numero, qtd_animais, peso_total_kg)
 SELECT ordem_id, num_lote, uf, gta, qtd, peso
-FROM Lotes;
+FROM Lotes
+WHERE NOT EXISTS (SELECT 1 FROM Producao.LoteAnimal la2 WHERE la2.num_lote = Lotes.num_lote);
 
 PRINT CAST(@@ROWCOUNT AS VARCHAR) + ' lotes inseridos.';
 GO
@@ -90,7 +95,7 @@ GO
 SET NOCOUNT ON;
 PRINT '--- Gerando AnimalAbatido 2025-2026 (bateladas de 500 lotes) ---';
 
-DECLARE @min_lote INT, @max_lote INT, @batch INT = 500;
+DECLARE @min_lote BIGINT, @max_lote BIGINT, @batch BIGINT = 500;
 
 -- Selects only lotes from 2025-2026 ordens
 SELECT @min_lote = MIN(la.id), @max_lote = MAX(la.id)
@@ -114,7 +119,7 @@ BEGIN
             WHEN 1 THEN 3          -- 1% parcial
             ELSE 1                 -- 98% aprovado
         END,
-        'CAR' + RIGHT('0000000' + CAST(la.id * 90 + n.n AS VARCHAR(7)), 7),
+        'CAR' + RIGHT('00000000' + CAST(la.id * 90 + n.n AS VARCHAR(8)), 8),
         oa.data_abate,
         oa.turno_id
     FROM Producao.LoteAnimal la
@@ -153,7 +158,9 @@ SELECT
     CAST(o.qtd_realizada * 0.52 * (0.85 + (ABS(CHECKSUM(NEWID())) % 15) * 0.01) * 0.95 AS DECIMAL(10,2))
 FROM Producao.OrdemAbate o
 CROSS JOIN (VALUES ('Traseiro'),('Dianteiro'),('Costela'),('Miúdos')) corte(nome)
-WHERE YEAR(o.data_abate) IN (2025, 2026);
+WHERE YEAR(o.data_abate) IN (2025, 2026)
+  AND NOT EXISTS (SELECT 1 FROM Producao.Rendimento r2
+                  WHERE r2.ordem_id = o.id AND r2.descricao_corte = corte.nome);
 
 PRINT CAST(@@ROWCOUNT AS VARCHAR) + ' registros de rendimento inseridos.';
 GO
@@ -162,7 +169,7 @@ GO
 SET NOCOUNT ON;
 PRINT '--- Gerando MovimentacaoEstoque 2025-2026 ---';
 
-DECLARE @min INT, @max INT, @batch INT = 1000;
+DECLARE @min BIGINT, @max BIGINT, @batch BIGINT = 1000;
 DECLARE @lastId BIGINT, @prevId BIGINT;
 DECLARE @produtos TABLE (id SMALLINT, categoria VARCHAR(40));
 INSERT @produtos SELECT id, categoria FROM Estoque.ProdutoEstoque WHERE categoria <> 'Subproduto';
@@ -236,20 +243,23 @@ WHILE @min <= @max
 BEGIN
     SET @dia = DATEADD(DAY, @min - 1, '2025-01-01');
 
-    INSERT INTO Vendas.Pedido (cliente_id, dt_pedido, dt_entrega_prevista, status, valor_total, vendedor_login, cond_pagamento)
-    SELECT TOP 200
-        (ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 5000) + 1,
-        DATEADD(HOUR, 8 + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 10, CAST(@dia AS DATETIME2)),
-        DATEADD(DAY, 3 + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 7, @dia),
-        2,
-        0,
-        'vendedor' + CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 10 + 1 AS VARCHAR),
-        CASE ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 3
-            WHEN 0 THEN 'a vista'
-            WHEN 1 THEN '30 dias'
-            ELSE '60 dias'
-        END
-    FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+    IF NOT EXISTS (SELECT 1 FROM Vendas.Pedido WHERE CAST(dt_pedido AS DATE) = @dia)
+    BEGIN
+        INSERT INTO Vendas.Pedido (cliente_id, dt_pedido, dt_entrega_prevista, status, valor_total, vendedor_login, cond_pagamento)
+        SELECT TOP 200
+            (ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 5000) + 1,
+            DATEADD(HOUR, 8 + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 10, CAST(@dia AS DATETIME2)),
+            DATEADD(DAY, 3 + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 7, @dia),
+            2,
+            0,
+            'vendedor' + CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 10 + 1 AS VARCHAR),
+            CASE ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 3
+                WHEN 0 THEN 'a vista'
+                WHEN 1 THEN '30 dias'
+                ELSE '60 dias'
+            END
+        FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+    END
 
     SET @min = @min + 1;
 
@@ -265,7 +275,7 @@ GO
 SET NOCOUNT ON;
 PRINT '--- Gerando ItemPedido 2025-2026 ---';
 
-DECLARE @pmin INT, @pmax INT, @pbatch INT = 2000;
+DECLARE @pmin BIGINT, @pmax BIGINT, @pbatch BIGINT = 2000;
 
 -- Only process pedidos from 2025-2026 (no ItemPedido yet for them)
 SELECT @pmin = MIN(p.id), @pmax = MAX(p.id)
@@ -353,7 +363,7 @@ GO
 SET NOCOUNT ON;
 PRINT '--- Gerando InspecaoSIF 2025-2026 (bateladas de 50.000) ---';
 
-DECLARE @min INT, @max INT, @batch INT = 50000;
+DECLARE @min BIGINT, @max BIGINT, @batch BIGINT = 50000;
 
 -- Range of new AnimalAbatido IDs (from 2025-2026 lotes)
 SELECT @min = MIN(aa.id), @max = MAX(aa.id)
@@ -446,7 +456,7 @@ GO
 SET NOCOUNT ON;
 PRINT '--- Gerando RastreabilidadeLote 2025-2026 ---';
 
-DECLARE @rmin INT, @rmax INT, @rbatch INT = 5000;
+DECLARE @rmin BIGINT, @rmax BIGINT, @rbatch BIGINT = 5000;
 
 SELECT @rmin = MIN(la.id), @rmax = MAX(la.id)
 FROM Producao.LoteAnimal la
@@ -470,10 +480,12 @@ BEGIN
         END
     FROM Producao.LoteAnimal la
     JOIN Producao.OrdemAbate oa ON oa.id = la.ordem_id
-    CROSS APPLY (SELECT TOP 1 id, cliente_id FROM Vendas.Pedido WHERE id = (la.id % 365200) + 1) p
-    CROSS APPLY (SELECT TOP 1 id FROM Vendas.NotaFiscal WHERE pedido_id = p.id) nf
+    OUTER APPLY (SELECT TOP 1 id, cliente_id FROM Vendas.Pedido WHERE id = (la.id % 365200) + 1) p
+    OUTER APPLY (SELECT TOP 1 id FROM Vendas.NotaFiscal WHERE pedido_id = p.id) nf
     WHERE la.id BETWEEN @rmin AND @rmin + @rbatch - 1
       AND YEAR(oa.data_abate) IN (2025, 2026)
+      AND p.id IS NOT NULL
+      AND nf.id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM Qualidade.RastreabilidadeLote rl WHERE rl.lote_origem_id = la.id);
 
     SET @rmin = @rmin + @rbatch;
