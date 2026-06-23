@@ -30,7 +30,7 @@ SELECT
     calls,
     round(mean_exec_time::numeric, 2)   AS avg_ms,
     round(stddev_exec_time::numeric, 2) AS stddev_ms,
-    round(stddev_exec_time / NULLIF(mean_exec_time, 0) * 100, 1) AS cv_pct,
+    round((stddev_exec_time / NULLIF(mean_exec_time, 0) * 100)::numeric, 1) AS cv_pct,
     left(query, 120)                    AS query_snippet
 FROM pg_stat_statements
 WHERE dbid  = (SELECT oid FROM pg_database WHERE datname = 'marketplace')
