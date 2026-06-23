@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: marketplace-init
+  namespace: labs-postgres
+  labels:
+    app: marketplace-init
+spec:
+  activeDeadlineSeconds: 3600
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: marketplace-init
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: psql-runner
+          image: postgres:16-alpine
+          command: ["/bin/sh", "/scripts/run-all.sh"]
+          env:
+            - name: PGHOST
+              value: postgres.labs-postgres.svc.cluster.local
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: labadmin
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: password
+          volumeMounts:
+            - name: init-scripts
+              mountPath: /scripts
+      volumes:
+        - name: init-scripts
+          configMap:
+            name: marketplace-init-scripts
+            defaultMode: 0755
