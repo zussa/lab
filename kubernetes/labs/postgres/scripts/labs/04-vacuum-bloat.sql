@@ -41,6 +41,7 @@ SELECT
     round(pg_relation_size(c.oid)::numeric
           / NULLIF(s.n_live_tup, 0), 0)           AS bytes_per_live_row
 FROM pg_class c
-JOIN pg_stat_user_tables s ON s.relname = c.relname
+JOIN pg_stat_user_tables s ON s.relname = c.relname AND s.schemaname = n.nspname
+JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE s.schemaname IN ('catalog','sales','social')
 ORDER BY pg_relation_size(c.oid) DESC;

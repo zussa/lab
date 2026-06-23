@@ -45,10 +45,9 @@ SELECT
     schemaname,
     relname,
     idx_scan,
-    idx_tup_read,
-    idx_tup_fetch,
     seq_scan,
-    round(100.0 * idx_scan / NULLIF(idx_scan + seq_scan, 0), 1) AS idx_pct
+    round(100.0 * idx_scan / NULLIF(idx_scan + seq_scan, 0), 1) AS idx_pct,
+    n_live_tup
 FROM pg_stat_user_tables
 WHERE schemaname IN ('catalog','sales','social')
-ORDER BY idx_scan + seq_scan DESC;
+ORDER BY n_live_tup DESC;

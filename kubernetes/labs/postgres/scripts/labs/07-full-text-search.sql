@@ -39,7 +39,8 @@ WHERE r.body_tsv @@ q
 ORDER BY rank DESC
 LIMIT 10;
 
+-- ts_stat sobre amostra (2M reviews = OOM; usa TABLESAMPLE para 1%)
 SELECT word, ndoc, nentry
-FROM ts_stat('SELECT body_tsv FROM social.reviews')
+FROM ts_stat('SELECT body_tsv FROM social.reviews TABLESAMPLE SYSTEM (1)')
 ORDER BY nentry DESC
 LIMIT 20;
