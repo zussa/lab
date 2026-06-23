@@ -1,3 +1,6 @@
+SET work_mem = '64MB';
+SET synchronous_commit = off;
+
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM social.reviews LIMIT 1) THEN
     RAISE NOTICE 'reviews already seeded, skipping.'; RETURN;
